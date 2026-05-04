@@ -1,0 +1,330 @@
+/**
+ ******************************************************************************
+ * @file           : main.c
+ * @author         : Chao Ho Chih
+ * @date		   : 10/03/2026
+ * @brief          : Desenho no OLED BitDog
+ * 			Este projeto precisa da biblioteca externa ssd_1306 fornecido
+ * 			para a interface com o periférico OLED da BitDogLab.
+ *
+ * 			Recursos do STM32F411:
+ * 			I2C: I2C3 (PA8=SCL, PB8=SDA)
+ * 			Clock do sistema: 16MHz (HSI - configuração padrão)
+ ******************************************************************************
+ * @note Este código foi desenvolvido para fins didáticos. Código-fonte em HAL adaptado do código-fonte da Professora Ting no
+ *       repositório https://gitlab.unicamp.br/teaching/bitdoglab/blackpill/display_oled/-/tree/main/BitDog_no_centro_do_OLED
+ *
+ * @warning Certifique-se de configurar corretamente o clock do sistema.
+ *
+ ******************************************************************************
+ */
+
+/* USER CODE END Header */
+/* Includes ------------------------------------------------------------------*/
+#include "main.h"
+#include "i2c.h"
+#include "gpio.h"
+
+/* Private includes ----------------------------------------------------------*/
+/* USER CODE BEGIN Includes */
+#include "ssd1306.h"
+#include "ssd1306_fonts.h"
+/* USER CODE END Includes */
+
+/* Private typedef -----------------------------------------------------------*/
+/* USER CODE BEGIN PTD */
+
+/* USER CODE END PTD */
+
+/* Private define ------------------------------------------------------------*/
+/* USER CODE BEGIN PD */
+
+/**
+ * @brief Offset horizontal necessário para contornar bytes adicionais no início da imagem original
+ */
+#define OFFSET 6
+
+/* USER CODE END PD */
+
+/* Private macro -------------------------------------------------------------*/
+/* USER CODE BEGIN PM */
+
+/* USER CODE END PM */
+
+/* Private variables ---------------------------------------------------------*/
+
+/* USER CODE BEGIN PV */
+
+/* O bitmap é utilizado para renderização manual no framebuffer do
+ * display OLED SSD1306 por meio da função ssd1306_DrawPixel().
+ *
+ * Dimensões:
+ * - Largura: 80 pixels
+ * - Altura: 60 pixels
+ *
+ * Tamanho total:
+ * - 80 x 60 / 8 = 600 bytes
+ */
+const uint8_t bitdog_big[600] = {
+    0x00,0x00,0x00,0x00,0x18,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x3C,0x00,
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x3E,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+    0x00,0x00,0x37,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x01,0xF3,0x80,0x00,0x00,
+    0x00,0x00,0x00,0x00,0x01,0xF9,0x80,0x00,0x00,0x00,0x00,0x00,0x00,0x01,0xB8,0xC0,
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x98,0x78,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+    0xC0,0x3F,0x80,0x00,0x00,0x00,0x00,0x00,0x00,0x01,0xC0,0x03,0xE0,0x00,0x00,0x00,
+    0x00,0x00,0x00,0x0F,0x80,0x00,0x78,0x03,0xE0,0x00,0x00,0x0F,0xE0,0x1C,0x00,0x00,
+    0x1E,0x0F,0xF8,0x00,0x00,0x3F,0xFC,0x70,0x00,0x00,0x07,0x7F,0xFE,0x00,0x00,0x7F,
+    0xFE,0xE0,0x00,0x00,0x03,0xFF,0xFF,0x00,0x00,0xFF,0xFF,0x80,0x00,0x00,0x01,0xFF,
+    0xFF,0x00,0x01,0xFF,0xFF,0x80,0x00,0x00,0x00,0xFF,0xFF,0x80,0x01,0xFF,0xFF,0x03,
+    0xF0,0x0F,0x80,0xFF,0xFF,0xC0,0x03,0xFF,0xFE,0x07,0x38,0x1C,0xC0,0x7F,0xFF,0xC0,
+    0x07,0xFF,0xFE,0x06,0x1C,0x30,0x60,0x7F,0xFF,0xE0,0x07,0xFF,0xF6,0x0C,0x0C,0x70,
+    0x30,0x6F,0xFF,0xE0,0x07,0xFF,0xF6,0x0C,0x7E,0x7E,0x30,0x6F,0xFF,0xF0,0x0F,0xFF,
+    0xF6,0x08,0xFE,0x7F,0x30,0x6F,0xFF,0xF0,0x0F,0xFF,0xF6,0x08,0xFE,0x7F,0x30,0x6F,
+    0xFF,0xF8,0x1F,0xFF,0xE6,0x08,0xFE,0x7F,0x30,0x67,0xFF,0xF8,0x1F,0xFF,0xE6,0x08,
+    0xFE,0x7F,0x30,0x67,0xFF,0xF8,0x1F,0xFF,0xE6,0x0C,0xFE,0x7F,0x30,0x67,0xFF,0xFC,
+    0x3F,0xFF,0xE6,0x0C,0xFC,0x3E,0x30,0x47,0xFF,0xFC,0x3F,0xFF,0xE6,0x06,0x7C,0x3C,
+    0x60,0x43,0xFF,0xFC,0x3F,0xFF,0xC6,0x03,0xF8,0x1F,0xC0,0x43,0xFF,0xFE,0x7F,0xFF,
+    0xC2,0x01,0xF0,0x0F,0x80,0xC3,0xFF,0xFE,0x7F,0xFF,0x82,0x00,0x00,0x00,0x00,0xC1,
+    0xFF,0xFE,0x7F,0xFF,0x82,0x00,0x00,0x00,0x00,0xC1,0xFF,0xFE,0x7F,0xFF,0x83,0x00,
+    0x1E,0x78,0x00,0xC0,0xFF,0xFE,0x7F,0xFF,0x03,0xF0,0x3F,0xFC,0x07,0xE0,0xFF,0xFF,
+    0xFF,0xFE,0x07,0xFE,0x3F,0xFC,0x3F,0xF0,0x7F,0xFF,0xFF,0xFE,0x0C,0x07,0xFF,0xFC,
+    0xF0,0x18,0x7F,0xFF,0xFF,0xFC,0x18,0x00,0xFF,0xFF,0x80,0x0C,0x3F,0xFF,0xFF,0xFC,
+    0x18,0x00,0x3F,0xFE,0x00,0x0C,0x1F,0xFF,0xFF,0xF8,0x30,0x00,0x1F,0xFC,0x00,0x06,
+    0x0F,0xFF,0xFF,0xF0,0x20,0x00,0x0F,0xF8,0x00,0x06,0x07,0xFF,0xFF,0xE0,0x60,0x00,
+    0x0F,0xF0,0x00,0x03,0x03,0xFF,0x7F,0x80,0x60,0x00,0x03,0xE0,0x00,0x03,0x00,0xFE,
+    0x7E,0x00,0x67,0x03,0x01,0xC0,0x81,0xE3,0x00,0x3C,0x00,0x00,0x67,0x07,0x81,0x81,
+    0xC1,0xE3,0x00,0x00,0x00,0x00,0x67,0x07,0x81,0x81,0xC1,0xE3,0x00,0x00,0x00,0x00,
+    0x60,0x03,0x01,0x81,0xC0,0x03,0x00,0x00,0x00,0x00,0x60,0x00,0x01,0x80,0x00,0x03,
+    0x00,0x00,0x00,0x00,0x63,0x00,0x01,0x80,0x01,0x83,0x00,0x00,0x00,0x00,0x63,0x80,
+    0x01,0x80,0x03,0xC3,0x00,0x00,0x00,0x00,0x23,0x81,0x81,0x83,0x83,0xC6,0x00,0x00,
+    0x00,0x00,0x33,0x83,0xC1,0x83,0x81,0x86,0x00,0x00,0x00,0x00,0x10,0x03,0xC1,0x83,
+    0x80,0x06,0x00,0x00,0x00,0x00,0x18,0x31,0x81,0x81,0x1C,0x0C,0x00,0x00,0x00,0x00,
+    0x0C,0x78,0x01,0x80,0x3C,0x18,0x00,0x00,0x00,0x00,0x06,0x78,0x01,0x80,0x1C,0x38,
+    0x00,0x00,0x00,0x00,0x07,0x00,0x03,0xE0,0x08,0x70,0x00,0x00,0x00,0x00,0x01,0xC0,
+    0x1F,0x7C,0x01,0xC0,0x00,0x00,0x00,0x00,0x00,0xFF,0xFC,0x1F,0xFF,0x80,0x00,0x00,
+    0x00,0x00,0x00,0x1F,0xE0,0x03,0xFC,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+    0x00,0x00,0x00,0x00
+};
+
+/* USER CODE END PV */
+
+/* Private function prototypes -----------------------------------------------*/
+void SystemClock_Config(void);
+/* USER CODE BEGIN PFP */
+
+/* USER CODE END PFP */
+
+/* Private user code ---------------------------------------------------------*/
+/* USER CODE BEGIN 0 */
+
+/* USER CODE END 0 */
+
+/**
+ * @brief Função principal do sistema.
+ *
+ * Esta função inicializa os periféricos básicos do microcontrolador
+ * STM32F411CEU6, configura o display OLED baseado no controlador SSD1306
+ * e desenha uma imagem monocromática (BitDog grande) centralizada no display.
+ *
+ * O comportamento desta função é funcionalmente equivalente ao código
+ * MicroPython utilizado no Raspberry Pi Pico, que utiliza a biblioteca
+ * ssd1306 e framebuf para renderização gráfica.
+ *
+ * Fluxo principal:
+ * - HAL_Init(): inicializa a HAL e o SysTick
+ * - SystemClock_Config(): configura o clock do sistema (HSI 16 MHz)
+ * - MX_GPIO_Init(): inicializa os GPIOs
+ * - MX_I2C3_Init(): inicializa o barramento I2C3
+ * - ssd1306_Init(): inicializa o display OLED
+ * - ssd1306_Fill(): limpa o framebuffer
+ * - Renderização manual do bitmap 80×60 usando ssd1306_DrawPixel()
+ * - ssd1306_UpdateScreen(): envia o framebuffer para o display
+ * - Loop infinito
+ *
+ * @note
+ * O bitmap é desenhado manualmente no framebuffer usando ssd1306_DrawPixel(),
+ * pois o driver stm32-ssd1306 não possui suporte nativo a blit de framebuffer.
+ *
+ * @return
+ * Esta função não retorna.
+ */
+
+int main(void)
+{
+
+  /* USER CODE BEGIN 1 */
+
+  /* USER CODE END 1 */
+
+  /* MCU Configuration--------------------------------------------------------*/
+
+  /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
+  HAL_Init();
+
+  /* USER CODE BEGIN Init */
+
+  /* USER CODE END Init */
+
+  /* Configure the system clock */
+  SystemClock_Config();
+
+  /* USER CODE BEGIN SysInit */
+
+  /* USER CODE END SysInit */
+
+  /* Initialize all configured peripherals */
+  MX_GPIO_Init();
+  MX_I2C3_Init();
+  /* USER CODE BEGIN 2 */
+  ssd1306_Init();
+
+  /* USER CODE END 2 */
+
+  /* Infinite loop */
+  /* USER CODE BEGIN WHILE */
+  while (1)
+  {
+  ssd1306_Fill(Black);
+
+   /* ===================== Desenho do Bitmap ===================== */
+
+	   /**
+		* @brief Desenha a imagem BitDog (versão grande) no framebuffer do SSD1306.
+		*
+		* A imagem possui resolução de 80×60 pixels e está armazenada em formato
+		* monocromático (1 bit por pixel), com organização horizontal e bit menos
+		* significativo primeiro (MONO_HLSB).
+		*
+		* Os dados da imagem estão contidos em um buffer linear de 600 bytes
+		* (10 bytes por linha × 60 linhas). Cada byte representa 8 pixels
+		* horizontais consecutivos.
+		*
+		* O acesso ao bitmap considera um deslocamento inicial (@ref OFFSET),
+		* permitindo compensar um offset horizontal presente na origem dos dados
+		* (por exemplo, quando a imagem foi extraída de um framebuffer maior ou
+		* com stride diferente).
+		*
+		* A posição de desenho (24, 2) foi escolhida para centralizar a imagem
+		* horizontalmente em um display de 128×64 pixels.
+		*
+		* Este código é funcionalmente equivalente à chamada em MicroPython:
+		* @code
+		* oled.blit(fbuf_bdbig, 24, 2)
+		* @endcode
+		*
+		* @note O código valida o índice do buffer para evitar acesso fora dos
+		*       limites do bitmap.
+		*/
+	   for (uint8_t y = 0; y < 60; y++) {
+		for (uint8_t x = 0; x < 10; x++) {
+			/* Índice do byte no bitmap (MONO_HLSB) */
+			uint32_t byte_index = OFFSET + y * 10 + x;
+			if (byte_index < 600) {
+				for (uint8_t bit = 0; bit < 8; bit++) {
+
+					/* Bit correspondente ao pixel dentro do byte */
+					uint8_t bit_mask = 1 << (bit & 0x07);
+
+					/* Testa se o pixel está ativo */
+					if (bitdog_big[byte_index] & bit_mask) {
+						ssd1306_DrawPixel(24+(x*8+(7-bit)), 2+y, White);
+					}
+				}
+			}
+		}
+	   }
+
+   ssd1306_UpdateScreen();
+   HAL_Delay(3000);
+   /* oled.fill(0) */
+   ssd1306_Fill(White);
+   /* oled.text("BitDogLab", 0, 0) */
+   ssd1306_SetCursor(10, 10);
+   ssd1306_WriteString("Hello Word!", Font_7x10, Black);
+   ssd1306_SetCursor(10, 30);
+   ssd1306_WriteString("Ola mundo!", Font_7x10, Black);
+   ssd1306_UpdateScreen();
+   HAL_Delay(3000);
+
+/* USER CODE END WHILE */
+
+    /* USER CODE BEGIN 3 */
+  }
+  /* USER CODE END 3 */
+}
+
+/**
+  * @brief System Clock Configuration
+  * @retval None
+  */
+void SystemClock_Config(void)
+{
+  RCC_OscInitTypeDef RCC_OscInitStruct = {0};
+  RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+
+  /** Configure the main internal regulator output voltage
+  */
+  __HAL_RCC_PWR_CLK_ENABLE();
+  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
+
+  /** Initializes the RCC Oscillators according to the specified parameters
+  * in the RCC_OscInitTypeDef structure.
+  */
+  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
+  RCC_OscInitStruct.HSIState = RCC_HSI_ON;
+  RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_NONE;
+  if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
+  {
+    Error_Handler();
+  }
+
+  /** Initializes the CPU, AHB and APB buses clocks
+  */
+  RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
+                              |RCC_CLOCKTYPE_PCLK1|RCC_CLOCKTYPE_PCLK2;
+  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_HSI;
+  RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
+  RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV1;
+  RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;
+
+  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_0) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
+
+/* USER CODE BEGIN 4 */
+
+/* USER CODE END 4 */
+
+/**
+  * @brief  This function is executed in case of error occurrence.
+  * @retval None
+  */
+void Error_Handler(void)
+{
+  /* USER CODE BEGIN Error_Handler_Debug */
+  /* User can add his own implementation to report the HAL error return state */
+  __disable_irq();
+  while (1)
+  {
+  }
+  /* USER CODE END Error_Handler_Debug */
+}
+#ifdef USE_FULL_ASSERT
+/**
+  * @brief  Reports the name of the source file and the source line number
+  *         where the assert_param error has occurred.
+  * @param  file: pointer to the source file name
+  * @param  line: assert_param error line source number
+  * @retval None
+  */
+void assert_failed(uint8_t *file, uint32_t line)
+{
+  /* USER CODE BEGIN 6 */
+  /* User can add his own implementation to report the file name and line number,
+     ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */
+  /* USER CODE END 6 */
+}
+#endif /* USE_FULL_ASSERT */

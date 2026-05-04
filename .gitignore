@@ -1,0 +1,69 @@
+#Projetos STM32CubeIDE não utilizam CMake para a geração de Makefiles. Os arquivos de automação de compilação (Makefiles) são gerados automaticamente pelo STM32CubeMX durante o processo de geração de código. Portanto, modificações manuais nos Makefiles dentro das pastas de Build serão perdidas na próxima sincronização do CubeMX.
+
+#settings (preferencias do ambiente de desenvolvimento, contém caminhos absolutios dos arquivos necessários para compilação e ligação)
+.settings/
+
+#metadata (preferências locais do usuário ligadas à instalação de software)
+.metadata/
+
+#launch configs (STM32CubeIDE/Eclipse run/debug configs; usually machine-specific)
+*.launch
+
+#Debug (pastas de build onde o compilador coloca tudo que gera)
+Debug/
+debug/
+Release/
+release
+
+# Prerequisites (arquivos de dependência de cada arquivo C)
+*.d
+
+# Object files (Códigos-objeto)
+*.o
+*.ko
+*.obj
+
+# Linker output (saídas de ligador, específicos de Microsoft/Windows)
+*.ilk
+*.exp
+
+# Executables with debug symbols (e relatório detalhado do uso de memória)
+*.elf
+*.map
+
+# Libraries (bibliotecas estáticas)
+*.lib
+*.a
+*.la
+*.lo
+
+# Shared objects (bibliotecas dinâmicas)
+*.dll
+*.so
+*.so.*
+*.dylib
+
+# --- Flash Memory Images (Production) ---
+# Raw data to be flashed into the MCU (no debug symbols)
+*.hex
+*.bin
+
+# --- Host-side Executables (PC/Tools) ---
+# Files generated for the development machine, not the target MCU
+*.exe
+*.out
+*.app
+*.i*86
+*.x86_64
+
+# Debug files
+*.dSYM/
+*.su
+*.idb
+*.pdb
+
+# Documentation files
+**/docs/html/
+**/docs/rtf/
+**/docs/latex/
+**/docs/**/*.log
